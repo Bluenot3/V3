@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import type { Section } from '../types';
 import { MagnifyingGlassIcon } from './icons/MagnifyingGlassIcon';
 
 interface CommandPaletteProps {
     isOpen: boolean;
     onClose: () => void;
-    sections: (Section & { parentTitle?: string })[];
+    onNavigate?: (id: string) => void;
+    sections: { id: string; title: string; parentTitle?: string }[];
 }
 
-const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose, sections }) => {
+const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose, sections, onNavigate }) => {
     const [query, setQuery] = useState('');
     const [activeIndex, setActiveIndex] = useState(0);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -41,6 +41,11 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose, sectio
     }, [activeIndex]);
 
     const handleSelect = (sectionId: string) => {
+        if (onNavigate) {
+            onNavigate(sectionId);
+            onClose();
+            return;
+        }
         const element = document.getElementById(sectionId);
         if (element) {
             const headerOffset = 80; // height of sticky header

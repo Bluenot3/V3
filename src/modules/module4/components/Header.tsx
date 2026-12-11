@@ -74,6 +74,8 @@ const Header: React.FC<HeaderProps> = ({ completedSections, totalSections, onCom
     const [showSearch, setShowSearch] = useState(false);
     const [isProfileOpen, setIsProfileOpen] = useState(false);
     const [isResetConfirm, setIsResetConfirm] = useState(false);
+    const [resetPending, setResetPending] = useState(false);
+    const [resetError, setResetError] = useState<string | null>(null);
     const searchRef = useRef<HTMLDivElement>(null);
     const profileRef = useRef<HTMLDivElement>(null);
 
@@ -171,15 +173,24 @@ const Header: React.FC<HeaderProps> = ({ completedSections, totalSections, onCom
         }
     };
 
-    const handleResetClick = (e: React.MouseEvent) => {
+    const handleResetClick = async (e: React.MouseEvent) => {
         e.stopPropagation();
-        if (isResetConfirm) {
-            resetProgress();
+        if (resetPending) return;
+        if (!isResetConfirm) {
+            setResetError(null);
+            setIsResetConfirm(true);
+            return;
+        }
+        setResetPending(true);
+        setResetError(null);
+        try {
+            await resetProgress();
             setIsProfileOpen(false);
             setIsResetConfirm(false);
-            window.scrollTo({ top: 0, behavior: 'auto' });
-        } else {
-            setIsResetConfirm(true);
+        } catch (error) {
+            setResetError(error instanceof Error ? error.message : 'Progress could not be reset. Try again.');
+        } finally {
+            setResetPending(false);
         }
     };
 
@@ -298,14 +309,17 @@ const Header: React.FC<HeaderProps> = ({ completedSections, totalSections, onCom
                                         <div className="p-2">
                                             <button
                                                 onClick={handleResetClick}
+                                                    disabled={resetPending}
                                                 className={`w-full text-left px-4 py-2 text-xs font-medium rounded-xl transition-all duration-200 flex items-center gap-3
                                                 ${isResetConfirm
                                                         ? 'bg-red-50 text-red-600 hover:bg-red-100'
                                                         : 'text-slate-600 hover:bg-slate-50 hover:text-brand-primary'
                                                     }`}
                                             >
-                                                {isResetConfirm ? 'Confirm Reset?' : 'Reset Progress'}
+                                                {resetPending ? 'Resetting…' : isResetConfirm ? 'Confirm reset' : 'Reset module progress'}
                                             </button>
+                                                {isResetConfirm && <p className="px-4 py-2 text-xs text-slate-600">This resets your module progress and XP. Your earned certificate stays available.</p>}
+                                                {resetError && <p role="alert" className="px-4 py-2 text-xs text-red-700">{resetError}</p>}
                                         </div>
                                     </div>
                                 )}

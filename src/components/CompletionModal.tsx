@@ -9,6 +9,7 @@ declare const jspdf: any;
 interface CompletionModalProps {
     moduleId: 1 | 2 | 3 | 4;
     moduleName: string;
+    totalSections: number;
     onClose: () => void;
 }
 
@@ -55,7 +56,7 @@ const launchConfetti = () => {
     }
 };
 
-const CompletionModal: React.FC<CompletionModalProps> = ({ moduleId, moduleName, onClose }) => {
+const CompletionModal: React.FC<CompletionModalProps> = ({ moduleId, moduleName, totalSections, onClose }) => {
     const { user, getModuleProgress, setModuleCertificate } = useAuth();
     const navigate = useNavigate();
     const [certificateGenerated, setCertificateGenerated] = useState(false);
@@ -65,14 +66,14 @@ const CompletionModal: React.FC<CompletionModalProps> = ({ moduleId, moduleName,
     const certificateRef = useRef<HTMLDivElement>(null);
 
     const moduleProgress = getModuleProgress(moduleId);
-    const totalSections = moduleId === 1 ? 50 : moduleId === 4 ? 60 : 40;
+    const completedSections = moduleProgress.guidedCompletedSections?.length ?? 0;
 
     useEffect(() => {
         launchConfetti();
     }, []);
 
     const handleGenerateCertificate = async () => {
-        if (!user) return;
+        if (!user || !totalSections || completedSections !== totalSections || isGenerating || moduleProgress.certificateId) return;
         setIsGenerating(true);
 
         try {
@@ -80,9 +81,9 @@ const CompletionModal: React.FC<CompletionModalProps> = ({ moduleId, moduleName,
                 moduleId,
                 certificateName,
                 user.email,
-                moduleProgress.completedSections.length,
+                completedSections,
                 totalSections,
-                moduleProgress.completedInteractives.length,
+                moduleProgress.guidedCompletedInteractives?.length ?? 0,
                 moduleProgress.points
             );
 

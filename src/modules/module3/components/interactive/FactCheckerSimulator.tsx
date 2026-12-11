@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import type { InteractiveComponentProps } from '../../../../types';
+import SaveGuidedAssessment from '../../../../components/SaveGuidedAssessment';
 
 interface Claim {
     id: string;
@@ -70,12 +72,13 @@ const SOURCE_DOCS = [
     { name: 'Internal Strategy Brief', pages: 15, relevant: false }
 ];
 
-export const FactCheckerSimulator: React.FC = () => {
+export const FactCheckerSimulator: React.FC<InteractiveComponentProps> = ({ moduleId, interactiveId }) => {
     const [selectedClaims, setSelectedClaims] = useState<Record<string, 'true' | 'false' | null>>({});
     const [showResults, setShowResults] = useState(false);
     const [expandedClaim, setExpandedClaim] = useState<string | null>(null);
 
     const handleClaimSelection = (claimId: string, selection: 'true' | 'false') => {
+        if (showResults) return;
         setSelectedClaims(prev => ({ ...prev, [claimId]: selection }));
     };
 
@@ -93,7 +96,15 @@ export const FactCheckerSimulator: React.FC = () => {
         return Math.round((correct / SAMPLE_REPORT.claims.length) * 100);
     };
 
-    const allAnswered = SAMPLE_REPORT.claims.every(c => selectedClaims[c.id] !== undefined);
+    const allAnswered = SAMPLE_REPORT.claims.every(c => Boolean(selectedClaims[c.id]));
+    const score = calculateScore();
+    const passed = score >= 80;
+
+    function retry() {
+        setSelectedClaims({});
+        setExpandedClaim(null);
+        setShowResults(false);
+    }
 
     return (
         <div style={{
@@ -119,7 +130,7 @@ export const FactCheckerSimulator: React.FC = () => {
                 </div>
                 <div>
                     <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 700 }}>The Fact-Checker</h2>
-                    <p style={{ margin: 0, opacity: 0.7, fontSize: '14px' }}>Spot the AI hallucinations hidden in this report</p>
+                    <p style={{ margin: 0, opacity: 0.7, fontSize: '14px' }}>Training scenario. Spot the AI hallucinations hidden in this report.</p>
                 </div>
             </div>
 
@@ -290,25 +301,27 @@ export const FactCheckerSimulator: React.FC = () => {
                 <div style={{
                     textAlign: 'center',
                     padding: '20px',
-                    background: calculateScore() >= 80
+                    background: passed
                         ? 'rgba(46, 204, 113, 0.1)'
                         : 'rgba(241, 196, 15, 0.1)',
                     borderRadius: '12px',
-                    border: `1px solid ${calculateScore() >= 80
+                    border: `1px solid ${passed
                         ? 'rgba(46, 204, 113, 0.3)'
                         : 'rgba(241, 196, 15, 0.3)'}`
                 }}>
                     <div style={{ fontSize: '48px', marginBottom: '8px' }}>
-                        {calculateScore() >= 80 ? '🏆' : calculateScore() >= 50 ? '📊' : '📚'}
+                        {passed ? '🏆' : score >= 50 ? '📊' : '📚'}
                     </div>
                     <div style={{ fontSize: '24px', fontWeight: 700 }}>
-                        Score: {calculateScore()}%
+                        Score: {score}%
                     </div>
                     <div style={{ opacity: 0.7, marginTop: '8px' }}>
-                        {calculateScore() >= 80
+                        {passed
                             ? 'Excellent! You have a sharp eye for AI hallucinations.'
-                            : 'Keep practicing! Trust but verify is the Vanguard way.'}
+                            : 'Score at least 80% to pass. Review the feedback and retry.'}
                     </div>
+                    {passed && moduleId && <SaveGuidedAssessment interactiveId={interactiveId} moduleId={moduleId} />}
+                    {!passed && <button type="button" onClick={retry} className="mt-4 min-h-11 rounded-xl bg-cyan-200 px-4 text-sm font-bold text-slate-950">Retry assessment</button>}
                 </div>
             )}
         </div>

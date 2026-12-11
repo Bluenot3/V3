@@ -20,7 +20,7 @@ const AgentSystemDesigner: React.FC = () => {
   const [feedback, setFeedback] = useState('');
   const [correct, setCorrect] = useState(0);
 
-  const correctMapping = {
+  const correctMapping: Partial<Record<number, string>> = {
     1: 'Planner',
     2: 'Researcher',
     3: 'Summarizer',

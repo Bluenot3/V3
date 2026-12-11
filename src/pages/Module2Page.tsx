@@ -1,4 +1,4 @@
-import React, { Suspense, useRef } from 'react';
+import React, { Suspense } from 'react';
 import CompletionModal from '../components/CompletionModal';
 import VanguardModuleFrame from '../components/vanguard/VanguardModuleFrame';
 import { useModuleExperience } from '../hooks/useModuleExperience';
@@ -47,24 +47,11 @@ class Module2ErrorBoundary extends React.Component<{ children: React.ReactNode }
 const MODULE_ID = 2;
 
 const Module2Page: React.FC = () => {
-    const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+    const experience = useModuleExperience({ moduleId: MODULE_ID, sections: curriculumData.sections });
     const {
-        user,
-        moduleProgress,
-        activeSection,
-        visibleSections,
-        flattenedSections,
-        totalSections,
-        isCommandPaletteOpen,
-        setIsCommandPaletteOpen,
-        isModuleComplete,
-        showCompletionModal,
-        setShowCompletionModal,
-    } = useModuleExperience({
-        moduleId: MODULE_ID,
-        sections: curriculumData.sections,
-        sectionRefs,
-    });
+        user, activeSection, completedSections, totalSections, isCommandPaletteOpen, setIsCommandPaletteOpen,
+        isModuleComplete, showCompletionModal, setShowCompletionModal, canNavigate, goToSection, flattenedSections,
+    } = experience;
 
     if (!user) {
         return null;
@@ -78,7 +65,7 @@ const Module2Page: React.FC = () => {
                 subtitle="Turn model outputs into real systems by learning agent design, tool usage, orchestration, memory, security, and the delivery patterns behind useful AI automation."
                 accentClassName="from-sky-500 via-cyan-500 to-emerald-400"
                 chipLabels={['Agents', 'Automation', 'API-backed workflows']}
-                completedSections={moduleProgress.completedSections.length}
+                completedSections={completedSections.length}
                 totalSections={totalSections}
                 bleed={false}
                 header={(
@@ -87,24 +74,22 @@ const Module2Page: React.FC = () => {
                         <Header />
                     </>
                 )}
-                sidebar={<Sidebar sections={curriculumData.sections} activeSection={activeSection} />}
-                footer={<ModuleFooter currentModule={2} />}
+                sidebar={<Sidebar sections={curriculumData.sections} activeSection={activeSection} completedSections={completedSections} canNavigate={canNavigate} onNavigate={goToSection} />}
+                footer={<ModuleFooter currentModule={MODULE_ID} allowNext={isModuleComplete} />}
             >
-                <MainContent sections={curriculumData.sections} sectionRefs={sectionRefs} visibleSections={visibleSections} />
+                <MainContent sections={curriculumData.sections} experience={experience} />
             </VanguardModuleFrame>
-
-            <Suspense fallback={null}>
-                <GeminiChat />
-            </Suspense>
+            {!experience.readOnly && <Suspense fallback={null}><GeminiChat /></Suspense>}
             <CommandPalette
                 isOpen={isCommandPaletteOpen}
                 onClose={() => setIsCommandPaletteOpen(false)}
                 sections={flattenedSections as any}
             />
-            {isModuleComplete && <CompletionCelebration />}
+            {showCompletionModal && <CompletionCelebration />}
             {showCompletionModal && (
                 <CompletionModal
                     moduleId={MODULE_ID}
+                    totalSections={totalSections}
                     moduleName="Agents & Automation Frameworks"
                     onClose={() => setShowCompletionModal(false)}
                 />

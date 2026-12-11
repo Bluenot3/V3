@@ -6,7 +6,6 @@ import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 
 const LoginPage = React.lazy(() => import('./modules/module1/components/auth/LoginPage'));
-const CommandCenterPage = React.lazy(() => import('./pages/CommandCenterPage'));
 const ResetPasswordPage = React.lazy(() => import('./pages/ResetPasswordPage'));
 const Module1Page = React.lazy(() => import('./pages/Module1Page'));
 const Module2Page = React.lazy(() => import('./pages/Module2Page'));
@@ -272,10 +271,22 @@ const AdminProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children
 
 // Redirects unauthenticated users to /login; shows loader while session is resolving
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const { isAuthenticated, loading } = useAuth();
+    const { isAuthenticated, loading, progressLoadError, retryProgressLoad } = useAuth();
 
     if (loading) {
         return <PageLoader />;
+    }
+
+    if (progressLoadError) {
+        return (
+            <main className="grid min-h-screen place-items-center bg-slate-950 p-5 text-white">
+                <div role="alert" className="w-full max-w-lg rounded-3xl border border-cyan-300/20 bg-slate-900 p-6">
+                    <h1 className="text-2xl font-bold">Course progress could not load</h1>
+                    <p className="mt-3 text-sm text-slate-200">{progressLoadError}</p>
+                    <button type="button" onClick={() => void retryProgressLoad().catch(() => undefined)} className="mt-5 min-h-11 rounded-xl bg-cyan-200 px-4 text-sm font-bold text-slate-950">Retry loading progress</button>
+                </div>
+            </main>
+        );
     }
 
     if (!isAuthenticated) {
@@ -360,7 +371,7 @@ const App: React.FC = () => {
                     }
                 >
                     <Route index element={<Navigate to="/command-center" replace />} />
-                    <Route path="command-center" element={<Suspense fallback={<PageLoader />}><CommandCenterPage /></Suspense>} />
+                    <Route path="command-center" element={<Suspense fallback={<PageLoader />}><ProgramHubPage /></Suspense>} />
                     <Route path="hub" element={<Suspense fallback={<PageLoader />}><ProgramHubPage /></Suspense>} />
                     <Route path="programs/:programId" element={<Suspense fallback={<PageLoader />}><ProgramDashboardPage /></Suspense>} />
                     <Route path="dashboard" element={<Dashboard />} />

@@ -1,4 +1,4 @@
-import React, { Suspense, useRef } from 'react';
+import React, { Suspense } from 'react';
 import CompletionModal from '../components/CompletionModal';
 import VanguardModuleFrame from '../components/vanguard/VanguardModuleFrame';
 import { useModuleExperience } from '../hooks/useModuleExperience';
@@ -48,24 +48,11 @@ class Module4ErrorBoundary extends React.Component<{ children: React.ReactNode }
 }
 
 const Module4Page: React.FC = () => {
-    const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+    const experience = useModuleExperience({ moduleId: MODULE_ID, sections: curriculumData.sections });
     const {
-        user,
-        moduleProgress,
-        activeSection,
-        visibleSections,
-        flattenedSections,
-        totalSections,
-        isCommandPaletteOpen,
-        setIsCommandPaletteOpen,
-        isModuleComplete,
-        showCompletionModal,
-        setShowCompletionModal,
-    } = useModuleExperience({
-        moduleId: MODULE_ID,
-        sections: curriculumData.sections,
-        sectionRefs,
-    });
+        user, activeSection, completedSections, totalSections, isCommandPaletteOpen, setIsCommandPaletteOpen,
+        isModuleComplete, showCompletionModal, setShowCompletionModal, canNavigate, goToSection, flattenedSections,
+    } = experience;
 
     if (!user) {
         return null;
@@ -79,36 +66,35 @@ const Module4Page: React.FC = () => {
                 subtitle="Move from builder to operator by learning how to evaluate, govern, secure, and scale AI systems that can survive real users, real data, and real accountability."
                 accentClassName="from-amber-500 via-orange-500 to-rose-500"
                 chipLabels={['MLOps thinking', 'Governance', 'Production readiness']}
-                completedSections={moduleProgress.completedSections.length}
+                completedSections={completedSections.length}
                 totalSections={totalSections}
                 header={(
                     <>
                         <ScrollProgressBar />
                         <Header
                             onCommandPaletteToggle={() => setIsCommandPaletteOpen(true)}
-                            completedSections={moduleProgress.completedSections.length}
+                            completedSections={completedSections.length}
                             totalSections={totalSections}
                         />
                     </>
                 )}
-                sidebar={<Sidebar sections={curriculumData.sections} activeSection={activeSection} />}
-                footer={<ModuleFooter currentModule={4} />}
+                sidebar={<Sidebar sections={curriculumData.sections} activeSection={activeSection} completedSections={completedSections} canNavigate={canNavigate} onNavigate={goToSection} />}
+                footer={<ModuleFooter currentModule={MODULE_ID} allowNext={isModuleComplete} />}
             >
-                <MainContent sections={curriculumData.sections} sectionRefs={sectionRefs} visibleSections={visibleSections} />
+                <MainContent sections={curriculumData.sections} experience={experience} />
             </VanguardModuleFrame>
-
-            <Suspense fallback={null}>
-                <GeminiChat />
-            </Suspense>
+            {!experience.readOnly && <Suspense fallback={null}><GeminiChat /></Suspense>}
             <CommandPalette
                 isOpen={isCommandPaletteOpen}
                 onClose={() => setIsCommandPaletteOpen(false)}
-                sections={flattenedSections}
+                sections={flattenedSections.filter((section) => canNavigate(section.id))}
+                onNavigate={goToSection}
             />
-            {isModuleComplete && <CompletionCelebration />}
+            {showCompletionModal && <CompletionCelebration />}
             {showCompletionModal && (
                 <CompletionModal
                     moduleId={MODULE_ID}
+                    totalSections={totalSections}
                     moduleName="AI Systems Mastery & Professional Integration"
                     onClose={() => setShowCompletionModal(false)}
                 />

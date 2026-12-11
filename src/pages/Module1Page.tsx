@@ -42,25 +42,14 @@ class Module1ErrorBoundary extends React.Component<{ children: React.ReactNode }
     }
 }
 
+const MODULE_ID = 1;
+
 const Module1Page: React.FC = () => {
-    const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+    const experience = useModuleExperience({ moduleId: MODULE_ID, sections: curriculumData.sections });
     const {
-        user,
-        moduleProgress,
-        activeSection,
-        visibleSections,
-        flattenedSections,
-        totalSections,
-        isCommandPaletteOpen,
-        setIsCommandPaletteOpen,
-        isModuleComplete,
-        showCompletionModal,
-        setShowCompletionModal,
-    } = useModuleExperience({
-        moduleId: 1,
-        sections: curriculumData.sections,
-        sectionRefs,
-    });
+        user, activeSection, completedSections, totalSections, isCommandPaletteOpen, setIsCommandPaletteOpen,
+        isModuleComplete, showCompletionModal, setShowCompletionModal, canNavigate, goToSection, flattenedSections,
+    } = experience;
 
     if (!user) {
         return null;
@@ -74,38 +63,39 @@ const Module1Page: React.FC = () => {
                 subtitle="Learn the mental models behind modern AI, separate real capability from hype, and build the technical confidence needed for the more advanced Vanguard labs."
                 accentClassName="from-violet-500 via-fuchsia-500 to-cyan-400"
                 chipLabels={['AI literacy', 'LLM fundamentals', 'Prompt judgment']}
-                completedSections={moduleProgress.completedSections.length}
+                completedSections={completedSections.length}
                 totalSections={totalSections}
                 header={(
                     <>
                         <ScrollProgressBar />
                         <Header
                             onCommandPaletteToggle={() => setIsCommandPaletteOpen(true)}
-                            completedSections={moduleProgress.completedSections.length}
+                            completedSections={completedSections.length}
                             totalSections={totalSections}
                         />
                     </>
                 )}
-                sidebar={<Sidebar sections={curriculumData.sections} activeSection={activeSection} />}
-                footer={<ModuleFooter currentModule={1} />}
+                sidebar={<Sidebar sections={curriculumData.sections} activeSection={activeSection} completedSections={completedSections} canNavigate={canNavigate} onNavigate={goToSection} />}
+                footer={<ModuleFooter currentModule={MODULE_ID} allowNext={isModuleComplete} />}
             >
                 <MainContent
                     title={curriculumData.title}
                     sections={curriculumData.sections}
-                    sectionRefs={sectionRefs}
-                    visibleSections={visibleSections}
+                    experience={experience}
                 />
             </VanguardModuleFrame>
 
             <CommandPalette
                 isOpen={isCommandPaletteOpen}
                 onClose={() => setIsCommandPaletteOpen(false)}
-                sections={flattenedSections}
+                sections={flattenedSections.filter((section) => canNavigate(section.id))}
+                onNavigate={goToSection}
             />
-            {isModuleComplete && <CompletionCelebration />}
+            {showCompletionModal && <CompletionCelebration />}
             {showCompletionModal && (
                 <CompletionModal
                     moduleId={1}
+                    totalSections={totalSections}
                     moduleName="AI Foundations"
                     onClose={() => setShowCompletionModal(false)}
                 />

@@ -182,6 +182,8 @@ export interface Curriculum {
 export interface ModuleProgress {
     completedSections: string[];
     completedInteractives: string[];
+    guidedCompletedSections?: string[];
+    guidedCompletedInteractives?: string[];
     points: number;
     startedAt: string | null;
     completedAt: string | null;
@@ -241,6 +243,8 @@ export interface Certificate {
 
 export interface InteractiveComponentProps {
     interactiveId: string;
+    moduleId?: 1 | 2 | 3 | 4;
+    onActivityResult?: () => void;
 }
 
 // Module metadata

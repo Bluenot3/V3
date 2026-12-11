@@ -55,7 +55,9 @@ const RobotSimulator: React.FC = () => {
         try {
             const ai = await getAiClient();
             const response = await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt });
-            moves = response.text.split(',').map(m => m.trim().toLowerCase());
+            const text: string | undefined = response.text;
+            if (!text?.trim()) throw new Error('The model returned no movement commands.');
+            moves = text.split(',').map(move => move.trim().toLowerCase());
             
             // Animate the AI path
             moves.forEach((m, i) => {

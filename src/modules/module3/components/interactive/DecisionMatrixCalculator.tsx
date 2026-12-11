@@ -42,18 +42,7 @@ export const DecisionMatrixCalculator: React.FC = () => {
         }, 0);
     };
 
-    const getWinner = () => {
-        let maxScore = -1;
-        let winner: Option | null = null;
-        options.forEach(opt => {
-            const score = calculateScore(opt);
-            if (score > maxScore) {
-                maxScore = score;
-                winner = opt;
-            }
-        });
-        return winner;
-    };
+
 
     const handleWeightChange = (criterionId: string, newWeight: number) => {
         setCriteria(prev => {
@@ -88,8 +77,8 @@ export const DecisionMatrixCalculator: React.FC = () => {
         setNewOptionName('');
     };
 
-    const winner = getWinner();
     const sortedOptions = [...options].sort((a, b) => calculateScore(b) - calculateScore(a));
+    const winner = sortedOptions[0];
     const maxScore = Math.max(...options.map(o => calculateScore(o)));
 
     const glassStyle: React.CSSProperties = {

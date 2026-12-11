@@ -31,6 +31,8 @@ const Header: React.FC<HeaderProps> = ({ completedSections, totalSections, onCom
     const [xpAnimating, setXpAnimating] = useState(false);
     const [labsAnimating, setLabsAnimating] = useState(false);
     const [resetConfirming, setResetConfirming] = useState(false);
+    const [resetPending, setResetPending] = useState(false);
+    const [resetError, setResetError] = useState<string | null>(null);
     const prevCompletedSections = useRef(completedSections);
     const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -89,13 +91,23 @@ const Header: React.FC<HeaderProps> = ({ completedSections, totalSections, onCom
         }
     }, [isProfileOpen]);
 
-    const handleReset = () => {
-        if (resetConfirming) {
-            resetProgress();
+    const handleReset = async () => {
+        if (resetPending) return;
+        if (!resetConfirming) {
+            setResetError(null);
+            setResetConfirming(true);
+            return;
+        }
+        setResetPending(true);
+        setResetError(null);
+        try {
+            await resetProgress();
             setIsProfileOpen(false);
             setResetConfirming(false);
-        } else {
-            setResetConfirming(true);
+        } catch (error) {
+            setResetError(error instanceof Error ? error.message : 'Progress could not be reset. Try again.');
+        } finally {
+            setResetPending(false);
         }
     };
 
@@ -154,7 +166,7 @@ const Header: React.FC<HeaderProps> = ({ completedSections, totalSections, onCom
                                     </div>
                                     <div className="relative flex flex-col leading-none z-10">
                                         <span className="text-[9px] font-bold text-slate-400 tracking-wider uppercase mb-0.5">XP</span>
-                                        <span className={`text-sm font-bold tabular-nums transition-colors duration-300 ${xpAnimating ? 'text-brand-primary scale-110' : 'text-slate-800'}`}>{user.points}</span>
+                                        <span className={`text-sm font-bold tabular-nums transition-colors duration-300 ${xpAnimating ? 'text-brand-primary scale-110' : 'text-slate-800'}`}>{user.modules[1].points}</span>
                                         {pointAnims.map(anim => (
                                             <span
                                                 key={anim.id}
@@ -209,14 +221,17 @@ const Header: React.FC<HeaderProps> = ({ completedSections, totalSections, onCom
                                             <div className="py-1">
                                                 <button
                                                     onClick={handleReset}
+                                                    disabled={resetPending}
                                                     className={`w-full text-left px-4 py-2 text-sm transition-all flex items-center gap-2 ${resetConfirming
                                                             ? 'bg-red-600 text-white font-bold hover:bg-red-700'
                                                             : 'text-red-600 hover:bg-red-50 hover:underline'
                                                         }`}
                                                 >
                                                     <RefreshIcon className={`w-4 h-4 ${resetConfirming ? 'text-white' : ''}`} />
-                                                    {resetConfirming ? 'Reset?' : 'Reset Progress'}
+                                                    {resetPending ? 'Resetting…' : resetConfirming ? 'Confirm reset' : 'Reset module progress'}
                                                 </button>
+                                                {resetConfirming && <p className="px-4 py-2 text-xs text-slate-600">This resets your module progress and XP. Your earned certificate stays available.</p>}
+                                                {resetError && <p role="alert" className="px-4 py-2 text-xs text-red-700">{resetError}</p>}
                                             </div>
                                         </div>
                                     )}

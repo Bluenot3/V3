@@ -217,6 +217,7 @@ const componentMap: { [key: string]: React.LazyExoticComponent<React.FC<any>> } 
 };
 
 interface SectionRendererProps {
+    onActivityResult?: () => void;
     item: ContentItem;
     section: Section;
     itemIndex: number;
@@ -242,7 +243,7 @@ const formatText = (text: string): React.ReactNode => {
     });
 };
 
-const SectionRenderer: React.FC<SectionRendererProps> = ({ item, section, itemIndex }) => {
+const SectionRenderer: React.FC<SectionRendererProps> = ({ item, section, itemIndex, onActivityResult }) => {
     const animationStyle = { animationDelay: `${300 + itemIndex * 80}ms` } as React.CSSProperties;
 
     switch (item.type) {
@@ -318,7 +319,7 @@ const SectionRenderer: React.FC<SectionRendererProps> = ({ item, section, itemIn
                                     <p className="text-sm text-slate-400 font-medium">Loading Lab...</p>
                                 </div>
                             }>
-                                <InteractiveComponent interactiveId={item.interactiveId || section.id} />
+                                <InteractiveComponent interactiveId={item.interactiveId || section.id} moduleId={1} onActivityResult={onActivityResult} />
                             </Suspense>
                         </div>
                     );

@@ -40,6 +40,7 @@ interface StickySectionNavCardProps<TSection extends NavSection> {
     accentClassName: string;
     activeAccentClassName: string;
     onNavigate: (sectionId: string) => void;
+    canNavigate?: (sectionId: string) => boolean;
     renderIcon?: (section: TSection, isActive: boolean) => React.ReactNode;
     compact?: boolean;
     moduleNumber?: number;
@@ -123,6 +124,7 @@ const StickySectionNavCard = <TSection extends NavSection>({
     accentClassName,
     activeAccentClassName,
     onNavigate,
+    canNavigate = () => true,
     renderIcon,
     moduleNumber,
 }: StickySectionNavCardProps<TSection>) => {
@@ -201,7 +203,7 @@ const StickySectionNavCard = <TSection extends NavSection>({
 
     /* ── Navigation helpers ───────────────────────────────────────────── */
     const goTo = (id?: string) => {
-        if (!id) return;
+        if (!id || !canNavigate(id)) return;
         setOptimisticSection(id);
         onNavigate(id);
     };
@@ -245,9 +247,11 @@ const StickySectionNavCard = <TSection extends NavSection>({
                         <button
                             type="button"
                             onClick={() => goTo(s.id)}
+                            disabled={!canNavigate(s.id)}
+                            aria-current={isActive ? "step" : undefined}
                             style={{ paddingLeft: `${0.4 + depth * 0.6}rem` }}
                             className={[
-                                'flex flex-1 items-center gap-2 overflow-hidden rounded-xl border px-2.5 py-2 text-left text-sm transition-all duration-150',
+                                'flex flex-1 items-center gap-2 overflow-hidden disabled:cursor-not-allowed disabled:opacity-45 rounded-xl border px-2.5 py-2 text-left text-sm transition-all duration-150',
                                 isActive
                                     ? `border-white/20 bg-gradient-to-r ${activeAccentClassName} text-white shadow-md`
                                     : isDone
@@ -543,7 +547,7 @@ const StickySectionNavCard = <TSection extends NavSection>({
                                         key={label}
                                         type="button"
                                         onClick={() => goTo(id)}
-                                        disabled={!id}
+                                        disabled={!id || !canNavigate(id)}
                                         title={label}
                                         aria-label={label}
                                         className={[

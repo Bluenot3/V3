@@ -143,6 +143,4 @@ export interface User {
   };
 }
 
-export interface InteractiveComponentProps {
-  interactiveId: string;
-}
+export type { InteractiveComponentProps } from '../../types';

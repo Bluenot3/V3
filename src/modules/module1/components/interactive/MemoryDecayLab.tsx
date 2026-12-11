@@ -22,7 +22,7 @@ const BOT_RESPONSES = [
     { text: "Sorry, I've lost track of our earlier conversation. What was the topic? 🫠", trigger: 'forget' },
 ];
 
-const MemoryDecayLab: React.FC<InteractiveComponentProps> = ({ interactiveId }) => {
+const MemoryDecayLab: React.FC<InteractiveComponentProps> = ({ interactiveId, onActivityResult }) => {
     const { addPoints, updateModuleProgress, getModuleProgress } = useAuth();
     const [messages, setMessages] = useState<Message[]>([
         { sender: 'bot', text: "Hi! I'm a bot with a VERY short memory — I can only remember 4 messages at a time. 🧠 Tell me your name!", id: 1 }
@@ -48,7 +48,7 @@ const MemoryDecayLab: React.FC<InteractiveComponentProps> = ({ interactiveId }) 
         setInput('');
         setLoading(true);
 
-        if (!hasCompleted && messages.length > 5) {
+        if (!onActivityResult && !hasCompleted && messages.length > 5) {
             addPoints(1, 25);
             updateModuleProgress(1, interactiveId, 'interactive');
         }
@@ -58,6 +58,7 @@ const MemoryDecayLab: React.FC<InteractiveComponentProps> = ({ interactiveId }) 
             setResponseIndex(prev => prev + 1);
             const botMessage: Message = { sender: 'bot', text: response.text, id: Date.now() + 1 };
             setMessages(prev => [...prev, botMessage]);
+            if (messages.length > 5) onActivityResult?.();
             setLoading(false);
         }, 600 + Math.random() * 400);
     };

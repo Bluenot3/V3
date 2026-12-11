@@ -3,6 +3,7 @@ import { useAuth } from '../../hooks/useAuth';
 import type { InteractiveComponentProps } from '../../types';
 import { getAiClient } from '../../services/aiService';
 import { SparklesIcon } from '../icons/SparklesIcon';
+import SaveGuidedAssessment from '../../../../components/SaveGuidedAssessment';
 
 const questions = [
     {
@@ -22,7 +23,7 @@ const questions = [
     }
 ];
 
-const DockerCommandQuiz: React.FC<InteractiveComponentProps> = ({ interactiveId }) => {
+const DockerCommandQuiz: React.FC<InteractiveComponentProps> = ({ interactiveId, moduleId }) => {
     const { user, addPoints, updateProgress } = useAuth();
     const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
     const [score, setScore] = useState(0);
@@ -31,6 +32,7 @@ const DockerCommandQuiz: React.FC<InteractiveComponentProps> = ({ interactiveId 
     const [explanation, setExplanation] = useState('');
     const [loading, setLoading] = useState(false);
     const [isFinished, setIsFinished] = useState(false);
+    const passed = score === questions.length;
 
     const handleOptionSelect = (option: string) => {
         if(selectedOption) return;
@@ -68,7 +70,7 @@ const DockerCommandQuiz: React.FC<InteractiveComponentProps> = ({ interactiveId 
         if(currentQuestionIndex < questions.length - 1){
             setCurrentQuestionIndex(currentQuestionIndex + 1);
         } else {
-            if (user && !user.progress.completedInteractives.includes(interactiveId)) {
+            if (!moduleId && (user && !user.progress.completedInteractives.includes(interactiveId))) {
                 addPoints(score * 10);
                 updateProgress(interactiveId, 'interactive');
             }
@@ -89,11 +91,13 @@ const DockerCommandQuiz: React.FC<InteractiveComponentProps> = ({ interactiveId 
     if(isFinished) {
         return (
             <div className="my-8 p-6 bg-brand-bg rounded-2xl shadow-neumorphic-out text-center">
-                <h4 className="font-bold text-xl text-brand-text mb-4">Quiz Complete!</h4>
+                <h4 className="font-bold text-xl text-brand-text mb-4">{moduleId ? (passed ? "Quiz passed" : "Try again") : "Quiz complete"}</h4>
                 <p className="text-lg text-brand-text-light">Your final score is: {score} out of {questions.length}</p>
-                 {!user?.progress.completedInteractives.includes(interactiveId) &&
+                 {!moduleId && !user?.progress.completedInteractives.includes(interactiveId) &&
                     <p className="font-semibold text-pale-green">You earned {score * 10} points!</p>
                 }
+                {moduleId && passed && <SaveGuidedAssessment interactiveId={interactiveId} moduleId={moduleId} />}
+                {moduleId && !passed && <p className="mt-3 text-sm text-brand-text">Answer all three questions correctly to pass.</p>}
                 <button onClick={handleReset} className="mt-4 px-6 py-2 rounded-lg shadow-neumorphic-out hover:shadow-neumorphic-in">Restart Quiz</button>
             </div>
         )

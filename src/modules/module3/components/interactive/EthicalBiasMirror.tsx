@@ -19,7 +19,7 @@ interface TranslationStep {
 }
 
 const EthicalBiasMirror: React.FC<InteractiveComponentProps> = ({ interactiveId }) => {
-    const { addPoints, updateModuleProgress, getModuleProgress } = useAuth();
+    const { addPoints, updateProgress, getModuleProgress } = useAuth();
     const [inputText, setInputText] = useState('The doctor helped the nurse with her patient.');
     const [selectedChain, setSelectedChain] = useState(0);
     const [customLanguage, setCustomLanguage] = useState('Spanish');
@@ -30,7 +30,7 @@ const EthicalBiasMirror: React.FC<InteractiveComponentProps> = ({ interactiveId 
     const [showComparison, setShowComparison] = useState(false);
     const [diffHighlight, setDiffHighlight] = useState<string[]>([]);
 
-    const moduleProgress = getModuleProgress(1);
+    const moduleProgress = getModuleProgress(3);
     const hasCompleted = moduleProgress.completedInteractives.includes(interactiveId);
 
     // Sample phrases that demonstrate bias well
@@ -140,8 +140,8 @@ Text: "${currentText}"`;
             setShowComparison(true);
 
             if (!hasCompleted) {
-                addPoints(1, 25);
-                updateModuleProgress(1, interactiveId, 'interactive');
+                addPoints(25);
+                updateProgress(interactiveId, 'interactive');
             }
         } catch (e) {
             console.error(e);

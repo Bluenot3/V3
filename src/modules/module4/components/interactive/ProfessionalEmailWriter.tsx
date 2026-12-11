@@ -4,7 +4,7 @@ import { getAiClient } from '../../services/aiService';
 import type { InteractiveComponentProps } from '../../../../types';
 import { useAuth } from '../../../../hooks/useAuth';
 
-const ProfessionalEmailWriter: React.FC<InteractiveComponentProps> = ({ interactiveId }) => {
+const ProfessionalEmailWriter: React.FC<InteractiveComponentProps> = ({ interactiveId, onActivityResult }) => {
     const { user, addPoints, updateProgress } = useAuth();
     const [tone, setTone] = useState('Formal');
     const [recipient, setRecipient] = useState('');
@@ -34,8 +34,11 @@ const ProfessionalEmailWriter: React.FC<InteractiveComponentProps> = ({ interact
               model: 'gemini-2.5-flash',
               contents: prompt
             });
-            setResult(response.text);
-            if (!hasCompleted) {
+            const text = response.text?.trim();
+            if (!text) throw new Error('The model returned an empty draft. Try again.');
+            setResult(text);
+            onActivityResult?.();
+            if (!onActivityResult && !hasCompleted) {
                 addPoints(25);
                 updateProgress(interactiveId, 'interactive');
             }

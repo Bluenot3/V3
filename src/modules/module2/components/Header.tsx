@@ -71,6 +71,8 @@ const VanguardLogo = () => (
 const Header: React.FC = () => {
     const { user, resetProgress } = useAuth();
     const [isResetPopupOpen, setIsResetPopupOpen] = useState(false);
+    const [resetPending, setResetPending] = useState(false);
+    const [resetError, setResetError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [isSearching, setIsSearching] = useState(false);
     const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -82,11 +84,18 @@ const Header: React.FC = () => {
         return name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
     }
 
-    const handleReset = () => {
-        resetProgress();
-        setIsResetPopupOpen(false);
-        // Safe scroll to top
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+    const handleReset = async () => {
+        if (resetPending) return;
+        setResetPending(true);
+        setResetError(null);
+        try {
+            await resetProgress();
+            setIsResetPopupOpen(false);
+        } catch (error) {
+            setResetError(error instanceof Error ? error.message : 'Progress could not be reset. Try again.');
+        } finally {
+            setResetPending(false);
+        }
     };
 
     const handleSearch = async (e: React.FormEvent) => {
@@ -334,11 +343,12 @@ const Header: React.FC = () => {
                                 <RefreshIcon />
                             </div>
                             <h3 className="text-2xl font-black text-gray-900 mb-2 tracking-tight">Restart?</h3>
-                            <p className="text-gray-500 mb-8 text-sm leading-relaxed px-4">This will wipe your progress and points.</p>
+                            <p className="text-gray-500 mb-8 text-sm leading-relaxed px-4">This resets your module progress and XP. Your earned certificate stays available.</p>
                             <div className="flex flex-col gap-3">
-                                <button onClick={handleReset} className="w-full py-3.5 rounded-xl bg-red-500 hover:bg-red-600 text-white font-bold text-sm shadow-lg shadow-red-500/20 transition-all transform hover:scale-[1.02]">
-                                    Yes, Reset
+                                <button onClick={handleReset} disabled={resetPending} className="w-full py-3.5 rounded-xl bg-red-500 hover:bg-red-600 text-white font-bold text-sm shadow-lg shadow-red-500/20 transition-all transform hover:scale-[1.02]">
+                                    {resetPending ? 'Resetting…' : 'Confirm reset'}
                                 </button>
+                                {resetError && <p role="alert" className="text-sm text-red-700">{resetError}</p>}
                                 <button onClick={() => setIsResetPopupOpen(false)} className="w-full py-3.5 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-600 font-bold text-sm transition-all">
                                     Cancel
                                 </button>

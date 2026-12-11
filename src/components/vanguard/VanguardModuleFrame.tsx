@@ -35,7 +35,7 @@ const VanguardModuleFrame: React.FC<VanguardModuleFrameProps> = ({
     header,
     sidebar,
     footer,
-    bleed = true,
+    bleed = false,
 }) => {
     const progressPercent = totalSections > 0
         ? Math.min(100, Math.round((completedSections / totalSections) * 100))
@@ -119,8 +119,14 @@ const VanguardModuleFrame: React.FC<VanguardModuleFrameProps> = ({
                                         ))}
                                     </div>
 
+                                    <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-200 sm:hidden">
+                                        <span>{completedSections} of {totalSections} sections complete</span>
+                                        <span aria-hidden="true">·</span>
+                                        <span>{progressPercent}%</span>
+                                    </div>
+
                                     {/* Telemetry */}
-                                    <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
+                                    <div className="mt-4 hidden gap-2.5 sm:grid sm:grid-cols-3">
                                         <ZenTelemetryCard title="Progress" value={`${progressPercent}%`} subtitle="Live section completion" icon="progress" variant="progress" />
                                         <ZenTelemetryCard title="Completed" value={`${completedSections}`} subtitle="Sections cleared" icon="verify" variant="integrity" />
                                         <ZenTelemetryCard title="Remaining" value={`${Math.max(totalSections - completedSections, 0)}`} subtitle="Sections left in queue" icon="readiness" variant="readiness" />
@@ -129,7 +135,10 @@ const VanguardModuleFrame: React.FC<VanguardModuleFrameProps> = ({
                             </section>
 
                             {/* Mobile sidebar */}
-                            <div className="mb-4 lg:hidden">{sidebar}</div>
+                            <details className="mb-4 rounded-2xl border border-white/15 bg-slate-950 px-3 lg:hidden">
+                                <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-slate-100">Course outline</summary>
+                                <div className="pb-3">{sidebar}</div>
+                            </details>
 
                             {/* Content */}
                             <main className="min-w-0 text-white">{children}</main>

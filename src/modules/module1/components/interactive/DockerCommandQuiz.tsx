@@ -27,6 +27,7 @@ const DockerCommandQuiz: React.FC<InteractiveComponentProps> = ({ interactiveId 
     const [selectedOption, setSelectedOption] = useState<string | null>(null);
     const [feedback, setFeedback] = useState('');
     const [isFinished, setIsFinished] = useState(false);
+    const moduleProgress = getModuleProgress(1);
 
     const handleOptionSelect = (option: string) => {
         if(selectedOption) return;
@@ -46,9 +47,8 @@ const DockerCommandQuiz: React.FC<InteractiveComponentProps> = ({ interactiveId 
         if(currentQuestionIndex < questions.length - 1){
             setCurrentQuestionIndex(currentQuestionIndex + 1);
         } else {
-            if (user && !user.progress.completedInteractives.includes(interactiveId)) {
-                const points = (score + (selectedOption === questions[currentQuestionIndex].answer ? 1 : 0)) * 10;
-                addPoints(points);
+            if (!moduleProgress.completedInteractives.includes(interactiveId)) {
+                addPoints(1, score * 10);
                 updateModuleProgress(1, interactiveId, 'interactive');
             }
             setIsFinished(true);

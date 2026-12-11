@@ -38,9 +38,7 @@ export const useAuth = () => {
   }, [mainAuth.updateModuleProgress]);
 
   // Adapter for resetProgress - forward to module 2
-  const resetProgress = useCallback(() => {
-    mainAuth.resetModuleProgress(2);
-  }, [mainAuth.resetModuleProgress]);
+  const resetProgress = useCallback(() => mainAuth.resetModuleProgress(2), [mainAuth.resetModuleProgress]);
 
   return {
     user,

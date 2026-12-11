@@ -33,18 +33,19 @@ const NEXT_MODULE_MAP: Record<number, NextModuleInfo> = {
     },
     4: {
         moduleNumber: 0, // Program complete
-        title: 'Vanguard Certificate',
-        subtitle: 'You have completed all four modules. Claim your ZEN AI Vanguard credential.',
+        title: 'Course profile',
+        subtitle: 'Review your progress and earned credentials.',
         accentClassName: 'from-violet-500 via-fuchsia-500 to-cyan-400',
-        route: '/certificate',
+        route: '/profile',
     },
 };
 
 interface ModuleFooterProps {
     currentModule: number;
+    allowNext?: boolean;
 }
 
-const ModuleFooter: React.FC<ModuleFooterProps> = ({ currentModule }) => {
+const ModuleFooter: React.FC<ModuleFooterProps> = ({ currentModule, allowNext = true }) => {
     const navigate = useNavigate();
     const next = NEXT_MODULE_MAP[currentModule];
 
@@ -55,7 +56,7 @@ const ModuleFooter: React.FC<ModuleFooterProps> = ({ currentModule }) => {
     return (
         <footer className="mt-16 space-y-6">
             {/* ── Next Module CTA Banner ─────────────────────────────── */}
-            {next && (
+            {next && allowNext && (
                 <div className="module-cta-banner">
                     <div
                         className="group relative cursor-pointer overflow-hidden rounded-[1.75rem] border border-white/10 bg-[linear-gradient(145deg,rgba(7,14,30,0.96)_0%,rgba(12,20,40,0.92)_100%)] p-6 shadow-[0_24px_70px_rgba(2,6,23,0.5)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-white/20 hover:shadow-[0_32px_80px_rgba(2,6,23,0.6)] md:p-8"
@@ -63,7 +64,7 @@ const ModuleFooter: React.FC<ModuleFooterProps> = ({ currentModule }) => {
                         role="button"
                         tabIndex={0}
                         onKeyDown={(e) => e.key === 'Enter' && navigate(next.route)}
-                        aria-label={`Continue to Module ${next.moduleNumber}: ${next.title}`}
+                        aria-label={next.title}
                     >
                         {/* Gradient aurora top edge */}
                         <div className={`absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r ${next.accentClassName} opacity-70 transition-opacity duration-300 group-hover:opacity-100`} />
@@ -94,7 +95,7 @@ const ModuleFooter: React.FC<ModuleFooterProps> = ({ currentModule }) => {
                             {/* CTA Arrow button */}
                             <div className="flex-shrink-0">
                                 <div className={`inline-flex items-center gap-3 rounded-2xl bg-gradient-to-r ${next.accentClassName} px-5 py-3 text-sm font-bold text-white shadow-lg transition-all duration-200 group-hover:shadow-xl group-hover:scale-105`}>
-                                    <span>{next.moduleNumber === 0 ? 'Claim Certificate' : 'Start Module'}</span>
+                                    <span>{next.moduleNumber === 0 ? 'Open course profile' : 'Start Module'}</span>
                                     <svg className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                                         <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
                                     </svg>

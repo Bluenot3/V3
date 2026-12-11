@@ -1,4 +1,6 @@
 import React, { useState, useCallback, useMemo } from 'react';
+import type { InteractiveComponentProps } from '../types';
+import SaveGuidedAssessment from './SaveGuidedAssessment';
 
 // ─── Quiz Data ───────────────────────────────────────────────
 interface QuizQuestion {
@@ -486,11 +488,7 @@ const QUIZ_DATA: Record<string, QuizQuestion[]> = {
 const PASS_THRESHOLD = 0.6; // 60%
 
 // ─── Component ───────────────────────────────────────────────
-interface SectionQuizProps {
-    interactiveId: string;
-}
-
-const SectionQuiz: React.FC<SectionQuizProps> = ({ interactiveId }) => {
+const SectionQuiz: React.FC<InteractiveComponentProps> = ({ interactiveId, moduleId }) => {
     const questions = useMemo(() => QUIZ_DATA[interactiveId] || [], [interactiveId]);
 
     const [currentIndex, setCurrentIndex] = useState(0);
@@ -526,12 +524,12 @@ const SectionQuiz: React.FC<SectionQuizProps> = ({ interactiveId }) => {
             setIsCorrect(null);
         } else {
             setFinished(true);
-            if ((score + (isCorrect ? 0 : 0)) / questions.length >= PASS_THRESHOLD) {
+            if (passed) {
                 setShowConfetti(true);
                 setTimeout(() => setShowConfetti(false), 3000);
             }
         }
-    }, [currentIndex, questions.length, score, isCorrect]);
+    }, [currentIndex, questions.length, passed]);
 
     const handleRetry = useCallback(() => {
         setCurrentIndex(0);
@@ -598,7 +596,7 @@ const SectionQuiz: React.FC<SectionQuizProps> = ({ interactiveId }) => {
                     </div>
 
                     <h3 className="text-2xl font-outfit font-black text-brand-text mb-2">
-                        {passed ? '🎉 Section Complete!' : '📚 Keep Learning!'}
+                        {passed ? 'Quiz passed' : 'Keep learning'}
                     </h3>
                     <p className="text-brand-text-light mb-6 max-w-md mx-auto">
                         {passed
@@ -628,6 +626,7 @@ const SectionQuiz: React.FC<SectionQuizProps> = ({ interactiveId }) => {
                             Passed
                         </div>
                     )}
+                    {passed && moduleId && <SaveGuidedAssessment interactiveId={interactiveId} moduleId={moduleId} />}
                 </div>
             </div>
         );

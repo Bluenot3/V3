@@ -8,6 +8,8 @@ import type { User, ModuleProgress, SessionRecord } from '../types';
 const createDefaultModuleProgress = (): ModuleProgress => ({
     completedSections: [],
     completedInteractives: [],
+    guidedCompletedSections: [],
+    guidedCompletedInteractives: [],
     points: 0,
     startedAt: null,
     completedAt: null,
@@ -21,6 +23,8 @@ function rowToModuleProgress(row: Record<string, unknown> | null): ModuleProgres
     return {
         completedSections: (row.completed_sections as string[]) ?? [],
         completedInteractives: (row.completed_interactives as string[]) ?? [],
+        guidedCompletedSections: Array.isArray(row.guided_completed_sections) ? row.guided_completed_sections.filter((id): id is string => typeof id === 'string') : [],
+        guidedCompletedInteractives: Array.isArray(row.guided_completed_interactives) ? row.guided_completed_interactives.filter((id): id is string => typeof id === 'string') : [],
         points: (row.points as number) ?? 0,
         startedAt: (row.started_at as string) ?? null,
         completedAt: (row.completed_at as string) ?? null,
@@ -46,6 +50,11 @@ async function loadFullUser(supabaseUser: { id: string; email?: string }): Promi
             .limit(50),
     ]);
 
+    if (progressResult.error) throw new Error('Saved course progress could not be loaded. Retry before making changes.');
+    if (profileResult.error && profileResult.error.code !== 'PGRST116') {
+        throw new Error('Your course profile could not be loaded. Retry before making changes.');
+    }
+
     const profile = profileResult.data;
     const progressRows = progressResult.data ?? [];
     const sessionRows = sessionsResult.data ?? [];
@@ -66,7 +75,7 @@ async function loadFullUser(supabaseUser: { id: string; email?: string }): Promi
         const { error } = await supabase.from('user_profiles').insert(newProfile);
         if (error) {
             console.error('Error creating user profile:', error);
-            return null;
+            throw new Error('Your course profile could not be initialized. Retry before making changes.');
         }
 
         return {
@@ -126,16 +135,17 @@ async function loadFullUser(supabaseUser: { id: string; email?: string }): Promi
 // ============================================================
 
 let _currentUserId: string | null = null;
+let _authRevision = 0;
+const initialAuthRevision = _authRevision;
 
 // Initialize from current session
-// @ts-expect-error - Type definition clash with local node_modules
 void supabase.auth.getSession().then(({ data: { session } }) => {
-    _currentUserId = session?.user?.id ?? null;
+    if (_authRevision === initialAuthRevision) _currentUserId = session?.user?.id ?? null;
 });
 
 // Listen for auth changes
-// @ts-expect-error - Type definition clash with local node_modules
 supabase.auth.onAuthStateChange((_, session) => {
+    _authRevision++;
     _currentUserId = session?.user?.id ?? null;
 });
 
@@ -150,8 +160,11 @@ export const dal = {
          * Fires immediately with INITIAL_SESSION, then on every login/logout.
          * @returns unsubscribe function
          */
-        onAuthStateChanged(callback: (user: User | null) => void): () => void {
+        onAuthStateChanged(callback: (user: User | null, userId?: string | null, loadError?: Error | null) => void): () => void {
             let initialResolved = false;
+            let requestRevision = 0;
+            let active = true;
+            let deferredLoad: ReturnType<typeof setTimeout> | null = null;
 
             // Safety valve: if Supabase doesn't respond within 6 s (e.g. project still waking up),
             // treat as unauthenticated so the login page renders immediately instead of hanging.
@@ -162,8 +175,9 @@ export const dal = {
                 }
             }, 6000);
 
-            // @ts-expect-error - Type definition clash with local node_modules
-            const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+            const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+                const revision = ++requestRevision;
+                if (deferredLoad !== null) clearTimeout(deferredLoad);
                 // First event proves Supabase is responsive — clear the safety timeout
                 if (!initialResolved) {
                     initialResolved = true;
@@ -171,15 +185,30 @@ export const dal = {
                 }
 
                 if (session?.user) {
-                    const user = await loadFullUser(session.user);
-                    callback(user);
+                    const sessionUser = { id: session.user.id, email: session.user.email };
+                    // The SDK holds its auth lock while notifying subscribers; REST must start afterward.
+                    deferredLoad = setTimeout(async () => {
+                        deferredLoad = null;
+                        if (!active || revision !== requestRevision || _currentUserId !== sessionUser.id) return;
+                        try {
+                            const user = await loadFullUser(sessionUser);
+                            if (active && revision === requestRevision && _currentUserId === sessionUser.id) callback(user, sessionUser.id, null);
+                        } catch (cause) {
+                            if (active && revision === requestRevision && _currentUserId === sessionUser.id) {
+                                callback(null, sessionUser.id, cause instanceof Error ? cause : new Error('Saved course progress could not be loaded.'));
+                            }
+                        }
+                    }, 0);
                 } else {
-                    callback(null);
+                    if (active) callback(null, null);
                 }
             });
 
             return () => {
+                active = false;
+                requestRevision++;
                 clearTimeout(safetyTimeout);
+                if (deferredLoad !== null) clearTimeout(deferredLoad);
                 subscription?.unsubscribe();
             };
         },
@@ -188,7 +217,6 @@ export const dal = {
          * Sign in with email and password
          */
         async login(email: string, password: string): Promise<void> {
-            // @ts-expect-error - Type definition clash
             const { error } = await supabase.auth.signInWithPassword({ email, password });
             if (error) throw new Error(error.message);
         },
@@ -198,7 +226,6 @@ export const dal = {
          * Returns whether email confirmation is required before the user can sign in.
          */
         async signup(email: string, password: string): Promise<{ requiresConfirmation: boolean }> {
-            // @ts-expect-error - Type definition clash
             const { data, error } = await supabase.auth.signUp({ email, password });
             if (error) throw new Error(error.message);
             // If Supabase returned a session immediately, confirmation is disabled
@@ -209,7 +236,6 @@ export const dal = {
          * Send a password reset email
          */
         async resetPassword(email: string): Promise<void> {
-            // @ts-expect-error - Type definition clash
             const { error } = await supabase.auth.resetPasswordForEmail(email, {
                 redirectTo: `${window.location.origin}/reset-password`,
             });
@@ -220,7 +246,6 @@ export const dal = {
          * Set a new password (called after user lands on /reset-password with a valid token)
          */
         async updatePassword(newPassword: string): Promise<void> {
-            // @ts-expect-error - Type definition clash
             const { error } = await supabase.auth.updateUser({ password: newPassword });
             if (error) throw new Error(error.message);
         },
@@ -229,7 +254,6 @@ export const dal = {
          * Sign out
          */
         async logout(): Promise<void> {
-            // @ts-expect-error - Type definition clash
             const { error } = await supabase.auth.signOut();
             if (error) throw new Error(error.message);
         },
@@ -240,13 +264,44 @@ export const dal = {
         getUserId(): string | null {
             return _currentUserId;
         },
+        async loadCurrentUser(): Promise<{ user: User | null; userId: string | null }> {
+            const { data: { session }, error } = await supabase.auth.getSession();
+            if (error) throw new Error('Your course session could not be loaded.');
+            const userId = session?.user?.id ?? null;
+            if (_currentUserId !== userId) throw new Error('The signed-in account changed while loading progress.');
+            const user = session?.user ? await loadFullUser(session.user) : null;
+            if (_currentUserId !== userId) throw new Error('The signed-in account changed while loading progress.');
+            return { user, userId };
+        },
     },
 
     user: {
         /**
          * Update user profile and module progress
          */
+        async completeGuidedProgress(userId: string, moduleId: 1 | 2 | 3 | 4, kind: 'section' | 'interactive' | 'reset', activityId: string): Promise<{ progress: ModuleProgress; totalPoints: number }> {
+            if (_currentUserId !== userId) throw new Error('The signed-in account changed before progress could be saved.');
+            const { data, error } = await supabase.rpc('complete_guided_module_progress', {
+                p_module_id: moduleId, p_kind: kind, p_activity_id: activityId,
+            });
+            if (error) {
+                if (error.code === 'PGRST202' || error.code === '42883') throw new Error('Guided progress cannot be saved until its prepared database update is installed.');
+                throw new Error(error.message || 'Guided progress could not be saved.');
+            }
+            if (_currentUserId !== userId) throw new Error('The signed-in account changed before progress could be saved.');
+            const saved = data as { module_progress?: Record<string, unknown>; total_points?: number } | null;
+            const row = saved?.module_progress;
+            if (!row || row.user_id !== userId || row.module_id !== moduleId || !Array.isArray(row.guided_completed_sections)
+                || !Array.isArray(row.guided_completed_interactives) || !Number.isSafeInteger(saved?.total_points) || saved!.total_points! < 0) {
+                throw new Error('Arsenal could not verify the saved guided progress response. Retry before continuing.');
+            }
+            return { progress: rowToModuleProgress(row), totalPoints: saved!.total_points! };
+        },
         async updateUser(userId: string, user: User): Promise<void> {
+            const assertOwner = () => {
+                if (!userId || _currentUserId !== userId) throw new Error('The signed-in account changed before progress could be saved.');
+            };
+            assertOwner();
             // Update user_profiles
             const { error: profileError } = await supabase.from('user_profiles').upsert({
                 id: userId,
@@ -263,6 +318,7 @@ export const dal = {
                 console.error('Error updating user profile:', profileError);
                 throw profileError;
             }
+            assertOwner();
 
             // Upsert module progress for modules that have data
             const progressRows = ([1, 2, 3, 4] as const)
@@ -299,6 +355,7 @@ export const dal = {
                     console.error('Error updating module progress:', progressError);
                     throw progressError;
                 }
+                assertOwner();
             }
         },
 

@@ -8,7 +8,7 @@ const PhysicsPainter: React.FC<InteractiveComponentProps> = ({ interactiveId }) 
 
     const handlePaint = () => {
         setIsPainting(true);
-        if (user && !user.progress.completedInteractives.includes(interactiveId)) {
+        if (!getModuleProgress(1).completedInteractives.includes(interactiveId)) {
             addPoints(1, 25);
             updateModuleProgress(1, interactiveId, 'interactive');
         }

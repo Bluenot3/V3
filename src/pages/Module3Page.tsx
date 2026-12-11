@@ -1,4 +1,4 @@
-import React, { Suspense, useRef } from 'react';
+import React, { Suspense } from 'react';
 import CompletionModal from '../components/CompletionModal';
 import VanguardModuleFrame from '../components/vanguard/VanguardModuleFrame';
 import { useModuleExperience } from '../hooks/useModuleExperience';
@@ -47,24 +47,11 @@ class Module3ErrorBoundary extends React.Component<{ children: React.ReactNode }
 const MODULE_ID = 3;
 
 const Module3Page: React.FC = () => {
-    const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+    const experience = useModuleExperience({ moduleId: MODULE_ID, sections: curriculumData.sections });
     const {
-        user,
-        moduleProgress,
-        activeSection,
-        visibleSections,
-        flattenedSections,
-        totalSections,
-        isCommandPaletteOpen,
-        setIsCommandPaletteOpen,
-        isModuleComplete,
-        showCompletionModal,
-        setShowCompletionModal,
-    } = useModuleExperience({
-        moduleId: MODULE_ID,
-        sections: curriculumData.sections,
-        sectionRefs,
-    });
+        user, activeSection, completedSections, totalSections, isCommandPaletteOpen, setIsCommandPaletteOpen,
+        isModuleComplete, showCompletionModal, setShowCompletionModal, canNavigate, goToSection, flattenedSections,
+    } = experience;
 
     if (!user) {
         return null;
@@ -78,41 +65,39 @@ const Module3Page: React.FC = () => {
                 subtitle="Build a second-brain workflow for research, retrieval, decision support, and personal operating leverage without losing rigor, provenance, or speed."
                 accentClassName="from-emerald-500 via-teal-500 to-cyan-400"
                 chipLabels={['RAG systems', 'Decision support', 'Knowledge capture']}
-                completedSections={moduleProgress.completedSections.length}
+                completedSections={completedSections.length}
                 totalSections={totalSections}
                 header={(
                     <>
                         <ScrollProgressBar />
                         <Header
                             onCommandPaletteToggle={() => setIsCommandPaletteOpen(true)}
-                            completedSections={moduleProgress.completedSections.length}
+                            completedSections={completedSections.length}
                             totalSections={totalSections}
                         />
                     </>
                 )}
-                sidebar={<Sidebar sections={curriculumData.sections} activeSection={activeSection} />}
-                footer={<ModuleFooter currentModule={3} />}
+                sidebar={<Sidebar sections={curriculumData.sections} activeSection={activeSection} completedSections={completedSections} canNavigate={canNavigate} onNavigate={goToSection} />}
+                footer={<ModuleFooter currentModule={MODULE_ID} allowNext={isModuleComplete} />}
             >
                 <MainContent
                     title={curriculumData.title}
                     sections={curriculumData.sections}
-                    sectionRefs={sectionRefs}
-                    visibleSections={visibleSections}
+                    experience={experience}
                 />
             </VanguardModuleFrame>
-
-            <Suspense fallback={null}>
-                <GeminiChat />
-            </Suspense>
+            {!experience.readOnly && <Suspense fallback={null}><GeminiChat /></Suspense>}
             <CommandPalette
                 isOpen={isCommandPaletteOpen}
                 onClose={() => setIsCommandPaletteOpen(false)}
-                sections={flattenedSections}
+                sections={flattenedSections.filter((section) => canNavigate(section.id))}
+                onNavigate={goToSection}
             />
-            {isModuleComplete && <CompletionCelebration />}
+            {showCompletionModal && <CompletionCelebration />}
             {showCompletionModal && (
                 <CompletionModal
                     moduleId={MODULE_ID}
+                    totalSections={totalSections}
                     moduleName="Personal Intelligence & Cognitive Systems"
                     onClose={() => setShowCompletionModal(false)}
                 />

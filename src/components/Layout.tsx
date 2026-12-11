@@ -31,8 +31,8 @@ const Layout: React.FC = () => {
     const isHubPage = pathname === '/command-center' || pathname === '/hub' || pathname === '/' || pathname.startsWith('/programs/');
 
     React.useLayoutEffect(() => {
-        if (window.location.hash) {
-            window.history.replaceState(null, '', window.location.pathname);
+        if (!isModulePage && window.location.hash) {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
         }
 
         if ('scrollRestoration' in history) {
@@ -59,7 +59,7 @@ const Layout: React.FC = () => {
             clearTimeout(t3);
             clearTimeout(t4);
         };
-    }, [pathname]);
+    }, [pathname, isModulePage]);
 
     // Dynamic left margin based on sidebar state — no margin on hub/programs pages (no sidebar there)
     // Collapsed = icon rail (64px = w-16), Expanded = icon+label rail (208px = w-52)
@@ -72,7 +72,7 @@ const Layout: React.FC = () => {
 
             {!isHubPage && <GlobalSidebar />}
 
-            <div className={`relative z-10 flex min-h-screen flex-1 flex-col transition-all duration-300 ${sidebarMargin}`}>
+            <div className={`relative z-10 flex min-h-screen min-w-0 flex-1 flex-col transition-all duration-300 ${sidebarMargin}`}>
                 {/* Hide the global header on module pages — each module has its own header */}
                 {!isModulePage && <Header />}
 

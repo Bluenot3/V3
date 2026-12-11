@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { ModuleProgress, SessionRecord, User } from '../types';
 import { dal } from '../services/dal';
@@ -6,15 +6,19 @@ import { dal } from '../services/dal';
 interface AuthContextType {
     user: User | null;
     loading: boolean;
+    progressLoadError: string | null;
+    retryProgressLoad: () => Promise<void>;
     isAuthenticated: boolean;
     login: (email: string, password: string) => Promise<void>;
     signup: (email: string, password: string) => Promise<{ requiresConfirmation: boolean }>;
     logout: () => Promise<void>;
     updateModuleProgress: (moduleId: 1 | 2 | 3 | 4, sectionId: string, type: 'section' | 'interactive') => void;
+    completeGuidedSection: (moduleId: 1 | 2 | 3 | 4, sectionId: string) => Promise<void>;
+    completeGuidedInteraction: (moduleId: 1 | 2 | 3 | 4, interactiveId: string) => Promise<void>;
     addPoints: (...args: [1 | 2 | 3 | 4, number] | [number]) => void;
     updateLastViewedSection: (moduleId: 1 | 2 | 3 | 4, sectionId: string) => void;
-    resetModuleProgress: (moduleId: 1 | 2 | 3 | 4) => void;
-    resetProgress: () => void;
+    resetModuleProgress: (moduleId: 1 | 2 | 3 | 4) => Promise<void>;
+    resetProgress: () => Promise<void>;
     setModuleCertificate: (moduleId: 1 | 2 | 3 | 4, certId: string, hash: string) => void;
     setFinalCertification: (certId: string, hash: string) => void;
     getModuleProgress: (moduleId: 1 | 2 | 3 | 4) => ModuleProgress;
@@ -24,6 +28,7 @@ interface AuthContextType {
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
+type ProgressIdentity = { epoch: number; userId: string | null; preview: boolean };
 
 const PREVIEW_USER_STORAGE_KEY = 'zenPreviewUser';
 const PREVIEW_ACCESS_ENABLED = import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
@@ -31,6 +36,8 @@ const PREVIEW_ACCESS_ENABLED = import.meta.env.DEV || import.meta.env.VITE_ENABL
 const createDefaultModuleProgress = (): ModuleProgress => ({
     completedSections: [],
     completedInteractives: [],
+    guidedCompletedSections: [],
+    guidedCompletedInteractives: [],
     points: 0,
     startedAt: null,
     completedAt: null,
@@ -114,6 +121,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const currentModuleId = getModuleIdFromPath(location.pathname);
 
     const [user, setUser] = useState<User | null>(() => (PREVIEW_ACCESS_ENABLED ? readPreviewUser() : null));
+    const userRef = useRef(user);
+    const identityRef = useRef({ epoch: 0, userId: null as string | null, preview: PREVIEW_ACCESS_ENABLED });
+    const writesRef = useRef<Promise<void>>(Promise.resolve());
+    const [progressLoadError, setProgressLoadError] = useState<string | null>(null);
+    const progressLoadErrorRef = useRef<string | null>(null);
+    const readOnlyPreviewRef = useRef(false);
+    readOnlyPreviewRef.current = new URLSearchParams(location.search).get('admin_preview') === '1';
+    const publishUser = useCallback((next: User | null) => {
+        userRef.current = next;
+        setUser(next);
+    }, []);
     const [loading, setLoading] = useState(true);
     const [currentSession, setCurrentSession] = useState<{
         moduleId: number;
@@ -125,21 +143,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         let mounted = true;
 
         if (PREVIEW_ACCESS_ENABLED) {
-            setUser((previous) => previous ?? readPreviewUser());
+            if (!userRef.current) publishUser(readPreviewUser());
             setLoading(false);
         }
 
-        const unsubscribe = dal.auth.onAuthStateChanged((incomingUser: User | null) => {
+        const unsubscribe = dal.auth.onAuthStateChanged((incomingUser: User | null, incomingUserId?: string | null, loadError?: Error | null) => {
             if (!mounted) {
                 return;
             }
 
+            const nextUserId = incomingUserId ?? (incomingUser ? dal.auth.getUserId() : null);
+            const sameOwner = nextUserId !== null && identityRef.current.userId === nextUserId && !identityRef.current.preview;
+            const nextPreview = !incomingUser && !loadError && !nextUserId && PREVIEW_ACCESS_ENABLED;
+            if (identityRef.current.userId !== nextUserId || identityRef.current.preview !== nextPreview) {
+                identityRef.current = { epoch: identityRef.current.epoch + 1, userId: nextUserId, preview: nextPreview };
+            }
+            if (loadError) {
+                progressLoadErrorRef.current = loadError.message;
+                setProgressLoadError(loadError.message);
+                if (!sameOwner) publishUser(null);
+                setLoading(false);
+                return;
+            }
+            progressLoadErrorRef.current = null;
+            setProgressLoadError(null);
             if (incomingUser) {
-                setUser(normalizeUser(incomingUser));
+                publishUser(normalizeUser(incomingUser));
             } else if (PREVIEW_ACCESS_ENABLED) {
-                setUser(readPreviewUser());
+                publishUser(readPreviewUser());
             } else {
-                setUser(null);
+                publishUser(null);
             }
 
             setLoading(false);
@@ -147,28 +180,119 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         return () => {
             mounted = false;
+            identityRef.current = { ...identityRef.current, epoch: identityRef.current.epoch + 1 };
             unsubscribe();
         };
+    }, [publishUser]);
+
+    const assertCurrentOwner = useCallback((identity: ProgressIdentity) => {
+        if (readOnlyPreviewRef.current) throw new Error('Admin preview is read-only.');
+        if (progressLoadErrorRef.current) throw new Error('Retry loading saved course progress before making changes.');
+        const current = identityRef.current;
+        if (current.epoch !== identity.epoch || current.userId !== identity.userId || current.preview !== identity.preview
+            || !userRef.current || dal.auth.getUserId() !== identity.userId) {
+            throw new Error('The signed-in account changed before progress could be saved.');
+        }
+        if (!identity.userId && !identity.preview) throw new Error('Sign in before saving course progress.');
     }, []);
+
+    const enqueueWrite = useCallback((work: (identity: ProgressIdentity) => Promise<void>): Promise<void> => {
+        const identity = { ...identityRef.current };
+        const operation = writesRef.current.then(async () => {
+            assertCurrentOwner(identity);
+            await work(identity);
+        });
+        writesRef.current = operation.catch(() => undefined);
+        return operation;
+    }, [assertCurrentOwner]);
+
+    const mutateUser = useCallback((updater: (prevUser: User) => User | null): Promise<void> =>
+        enqueueWrite(async (identity) => {
+            const previous = userRef.current!;
+            const next = updater(previous);
+            if (next === previous) return;
+            publishUser(next);
+            if (next && identity.preview) {
+                persistPreviewUser(next);
+            } else if (next && identity.userId) {
+                await dal.user.updateUser(identity.userId, next);
+            }
+            assertCurrentOwner(identity);
+        }), [assertCurrentOwner, enqueueWrite, publishUser]);
 
     const updateUserState = useCallback((updater: (prevUser: User) => User | null) => {
-        setUser((prevUser) => {
-            const baseUser = prevUser ?? (PREVIEW_ACCESS_ENABLED ? readPreviewUser() : null);
+        void mutateUser(updater).catch(console.error);
+    }, [mutateUser]);
 
-            if (!baseUser) {
-                return null;
+    const completeGuided = useCallback((moduleId: 1 | 2 | 3 | 4, id: string, kind: 'section' | 'interactive') => {
+        if (![1, 2, 3, 4].includes(moduleId) || !/^[A-Za-z0-9_.:-]{1,200}$/.test(id)) {
+            return Promise.reject(new Error('A valid module and activity are required.'));
+        }
+        return enqueueWrite(async (identity) => {
+            const previous = userRef.current!;
+            const progress = previous.modules[moduleId] ?? createDefaultModuleProgress();
+            const guidedKey = kind === 'section' ? 'guidedCompletedSections' : 'guidedCompletedInteractives';
+            const legacyKey = kind === 'section' ? 'completedSections' : 'completedInteractives';
+            if (identity.userId) {
+                const saved = await dal.user.completeGuidedProgress(identity.userId, moduleId, kind, id);
+                assertCurrentOwner(identity);
+                const latest = userRef.current!;
+                publishUser({ ...latest, totalPoints: saved.totalPoints, modules: { ...latest.modules, [moduleId]: saved.progress } });
+                return;
             }
-
-            const nextUser = updater(baseUser);
-            const userId = dal.auth.getUserId();
-
-            if (nextUser && userId) {
-                void dal.user.updateUser(userId, nextUser).catch(console.error);
-            }
-
-            return nextUser;
+            if (progress[guidedKey]?.includes(id)) return;
+            const addedPoints = kind === 'section' && !progress.completedSections.includes(id) ? 10 : 0;
+            const next = {
+                ...previous,
+                totalPoints: previous.totalPoints + addedPoints,
+                modules: {
+                    ...previous.modules,
+                    [moduleId]: {
+                        ...progress,
+                        [guidedKey]: [...new Set([...(progress[guidedKey] ?? []), id])],
+                        [legacyKey]: kind === 'interactive' && id.startsWith('review:')
+                            ? progress[legacyKey]
+                            : [...new Set([...progress[legacyKey], id])],
+                        points: progress.points + addedPoints,
+                        startedAt: progress.startedAt ?? new Date().toISOString(),
+                    },
+                },
+            };
+            persistPreviewUser(next);
+            assertCurrentOwner(identity);
+            publishUser(next);
         });
-    }, []);
+    }, [assertCurrentOwner, enqueueWrite, publishUser]);
+
+    const completeGuidedSection = useCallback((moduleId: 1 | 2 | 3 | 4, sectionId: string) =>
+        completeGuided(moduleId, sectionId, 'section'), [completeGuided]);
+    const completeGuidedInteraction = useCallback((moduleId: 1 | 2 | 3 | 4, interactiveId: string) =>
+        completeGuided(moduleId, interactiveId, 'interactive'), [completeGuided]);
+
+    const retryProgressLoad = useCallback(async () => {
+        const identity = { ...identityRef.current };
+        if (identity.preview) return;
+        setLoading(true);
+        try {
+            const loaded = await dal.auth.loadCurrentUser();
+            if (identityRef.current.epoch !== identity.epoch || loaded.userId !== identity.userId) {
+                throw new Error('The signed-in account changed while loading progress.');
+            }
+            if (!loaded.user) throw new Error('Sign in before loading saved course progress.');
+            progressLoadErrorRef.current = null;
+            setProgressLoadError(null);
+            publishUser(normalizeUser(loaded.user));
+        } catch (cause) {
+            if (identityRef.current.epoch === identity.epoch) {
+                const message = cause instanceof Error ? cause.message : 'Saved course progress could not be loaded.';
+                progressLoadErrorRef.current = message;
+                setProgressLoadError(message);
+            }
+            throw cause;
+        } finally {
+            if (identityRef.current.epoch === identity.epoch) setLoading(false);
+        }
+    }, [publishUser]);
 
     const login = useCallback(async (email: string, password: string) => {
         try {
@@ -272,19 +396,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }, [updateUserState]);
 
     const resetModuleProgress = useCallback((moduleId: 1 | 2 | 3 | 4) => {
-        updateUserState((prevUser) => {
-            const pointsToRemove = prevUser.modules[moduleId].points;
-
-            return {
-                ...prevUser,
-                totalPoints: Math.max(0, prevUser.totalPoints - pointsToRemove),
+        if (![1, 2, 3, 4].includes(moduleId)) return Promise.reject(new Error('A valid module is required.'));
+        return enqueueWrite(async (identity) => {
+            if (identity.userId) {
+                const saved = await dal.user.completeGuidedProgress(identity.userId, moduleId, 'reset', 'confirmed-reset');
+                assertCurrentOwner(identity);
+                const latest = userRef.current!;
+                publishUser({ ...latest, totalPoints: saved.totalPoints, modules: { ...latest.modules, [moduleId]: saved.progress } });
+                return;
+            }
+            const previous = userRef.current!;
+            const progress = previous.modules[moduleId];
+            const next = {
+                ...previous,
+                totalPoints: Math.max(0, previous.totalPoints - Math.max(0, progress.points)),
                 modules: {
-                    ...prevUser.modules,
-                    [moduleId]: createDefaultModuleProgress(),
+                    ...previous.modules,
+                    [moduleId]: {
+                        ...createDefaultModuleProgress(),
+                        completedAt: progress.completedAt,
+                        certificateId: progress.certificateId,
+                        certificateHash: progress.certificateHash,
+                    },
                 },
             };
+            persistPreviewUser(next);
+            assertCurrentOwner(identity);
+            publishUser(next);
         });
-    }, [updateUserState]);
+    }, [assertCurrentOwner, enqueueWrite, publishUser]);
 
     const setModuleCertificate = useCallback((moduleId: 1 | 2 | 3 | 4, certId: string, hash: string) => {
         updateUserState((prevUser) => ({
@@ -351,14 +491,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         try {
+            await writesRef.current;
             await dal.auth.logout();
         } catch (error) {
             console.warn('Logout failed.', error);
         } finally {
             setCurrentSession(null);
-            setUser(null);
+            identityRef.current = { epoch: identityRef.current.epoch + 1, userId: null, preview: false };
+            publishUser(null);
         }
-    }, [currentSession, endSession]);
+    }, [currentSession, endSession, publishUser]);
 
     const updateProgress = useCallback((sectionOrInteractiveId: string, type: 'section' | 'interactive') => {
         updateModuleProgress(currentModuleId, sectionOrInteractiveId, type);
@@ -379,11 +521,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const value: AuthContextType = {
         user: userWithLegacyProgress,
         loading,
+        progressLoadError,
+        retryProgressLoad,
         isAuthenticated: !!userWithLegacyProgress,
         login,
         signup,
         logout,
         updateModuleProgress,
+        completeGuidedSection,
+        completeGuidedInteraction,
         addPoints,
         updateLastViewedSection,
         resetModuleProgress,

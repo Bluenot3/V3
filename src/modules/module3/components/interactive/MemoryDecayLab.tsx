@@ -10,7 +10,7 @@ interface Message {
     text: string;
 }
 
-const MemoryDecayLab: React.FC<InteractiveComponentProps> = ({ interactiveId }) => {
+const MemoryDecayLab: React.FC<InteractiveComponentProps> = ({ interactiveId, onActivityResult }) => {
     const { user, addPoints, updateProgress } = useAuth();
     const [messages, setMessages] = useState<Message[]>([
         { sender: 'bot', text: "Hello! Let's talk. Tell me about your favorite hobby and your favorite color." }
@@ -67,8 +67,11 @@ const MemoryDecayLab: React.FC<InteractiveComponentProps> = ({ interactiveId }) 
         try {
             const ai = await getAiClient();
             const response = await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt });
-            setAnalysis(response.text);
-            if (!hasCompleted) {
+            const text = response.text?.trim();
+            if (!text) throw new Error('The model returned an empty analysis. Try again.');
+            setAnalysis(text);
+            onActivityResult?.();
+            if (!onActivityResult && !hasCompleted) {
                 addPoints(25);
                 updateProgress(interactiveId, 'interactive');
             }

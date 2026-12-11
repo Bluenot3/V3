@@ -158,8 +158,8 @@ const CompletionCelebration: React.FC = () => {
                             <p>// COMPLETION_DATE: {new Date().toISOString()}</p>
                         </div>
                          <div className="text-right">
-                            <p>POINTS_EARNED: {user?.points}</p>
-                            <p>SECTIONS_COMPLETED: {user?.progress.completedSections.length}</p>
+                            <p>POINTS_EARNED: {user?.modules[1].points}</p>
+                            <p>SECTIONS_COMPLETED: {user?.modules[1].guidedCompletedSections?.length ?? 0}</p>
                          </div>
                     </div>
                 </div>

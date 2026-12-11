@@ -233,7 +233,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const progress = previous.modules[moduleId] ?? createDefaultModuleProgress();
             const guidedKey = kind === 'section' ? 'guidedCompletedSections' : 'guidedCompletedInteractives';
             const legacyKey = kind === 'section' ? 'completedSections' : 'completedInteractives';
-            if (progress[guidedKey]?.includes(id)) return;
             if (identity.userId) {
                 const saved = await dal.user.completeGuidedProgress(identity.userId, moduleId, kind, id);
                 assertCurrentOwner(identity);
@@ -241,6 +240,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 publishUser({ ...latest, totalPoints: saved.totalPoints, modules: { ...latest.modules, [moduleId]: saved.progress } });
                 return;
             }
+            if (progress[guidedKey]?.includes(id)) return;
             const addedPoints = kind === 'section' && !progress.completedSections.includes(id) ? 10 : 0;
             const next = {
                 ...previous,
